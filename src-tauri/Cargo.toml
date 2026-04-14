@@ -27,7 +27,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-sql = { version = "2", features = ["mysql", "sqlite"] }
 tauri-plugin-shell = "2"
 tauri-plugin-stronghold = "2"
-rand = "0.8"
+rand = "0.9"
 tauri-plugin-keyring = "0.1.0"
 tauri-plugin-fs = "2"
 tauri-plugin-log = "2"
