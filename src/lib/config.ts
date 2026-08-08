@@ -3,15 +3,19 @@ import {appDataDir, join} from "@tauri-apps/api/path";
 import {getPassword, setPassword} from "tauri-plugin-keyring-api";
 import generator from "generate-password-ts";
 import {BaseDirectory, exists, mkdir, readTextFile, writeTextFile} from "@tauri-apps/plugin-fs";
+import {Action} from "@/components/actions/columns.tsx";
 
 interface Config {
     context: string
+    actions: Action[]
 }
 
 let stronghold: Stronghold
 let strongholdClient: Client;
+
 const defaultConfig: Config = {
-    context: ""
+    context: "",
+    actions: []
 }
 
 const vaultPath = await join(await appDataDir(), 'vault.hold');
@@ -87,7 +91,7 @@ const saveConfig = async (config: Config) => {
     });
 }
 
-const fetchConfig = async () => {
+const fetchConfig: () => Promise<Config> = async () => {
     await setupConfigLocation();
     const fileExists = await exists('config.json', {
         baseDir: BaseDirectory.AppData
@@ -106,11 +110,17 @@ const fetchConfig = async () => {
     })
 
     try {
-        return JSON.parse(config);
+        let json = JSON.parse(config);
+
+        if (!json.actions) {
+            json.actions = [];
+        }
+
+        return json;
     } catch {
         throw new Error("Failed to parse config.");
     }
 }
 
-export { strongholdInit, saveConfig, fetchConfig, getRecord, insertRecord }
+export { strongholdInit, saveConfig, fetchConfig, getRecord, insertRecord, defaultConfig }
 export type { Config }

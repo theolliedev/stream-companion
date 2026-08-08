@@ -1,9 +1,16 @@
 import {startAI, messageAi, getAiState} from "./src/ai.js";
 import {Server} from "socket.io";
-import {WebSocketServer} from "ws";
+import { AudioTranscriptLoader } from "@langchain/community/document_loaders/web/assemblyai";
+import { WebSocketServer } from "ws";
 
-type AiConfig = {
+export type AiConfig = {
     apiKey: string;
+    assemblyKey: string;
+    actions: {
+        id: string;
+        actionId: string;
+        description: string;
+    }[]
     message: string;
 }
 
@@ -30,8 +37,17 @@ wss.on("connection", (client) => {
                 console.log("Websocket: Sending Message")
                 client.send(JSON.stringify({
                     silent: json.silent,
-                    message: res.message
+                    message: res.message,
+                    actions: res.actions
                 }));
+            }
+        } else if (json.type === "stt") {
+            if (json.action === "start") {
+                console.log("Websocket: STT Start Recording");
+                io.emit("stt:start", message);
+            } else if (json.action === "stop") {
+                console.log("Websocket: STT Stop Recording");
+                io.emit("stt:stop", message);
             }
         }
     })
@@ -45,8 +61,9 @@ const io = new Server({
     cors: {
         origin: ["http://localhost:1421", "http://tauri.localhost"],
         methods: ["GET", "POST"],
-        credentials: true
-    }
+        credentials: true,
+    },
+    maxHttpBufferSize: 1e8
 });
 
 io.use(async (socket, next) => {
@@ -71,6 +88,35 @@ io.on("connection", (socket) => {
     socket.on("ai:start", async (config: AiConfig, callback) => {
         aiConfig = config;
         callback(await startAI(config));
+    })
+
+    socket.on("ai:stt", async (file: File, callback) => {
+        console.log("Socket.io: STT Request");
+        callback({success: true});
+
+        const loader = new AudioTranscriptLoader({
+            audio: file,
+            "language_detection": true,
+            "speech_models": ["universal-3-pro", "universal-2"]
+        }, {
+            apiKey: aiConfig.assemblyKey,
+        });
+
+        const docs = await loader.load();
+        console.log("Socket.io: Prompting");
+
+        const res = await messageAi(docs[0].pageContent);
+        console.log(res);
+
+        wss.clients.forEach((client) => {
+            if (client.readyState === 1) {
+                client.send(JSON.stringify({
+                    silent: false,
+                    message: res.message,
+                    actions: res.actions
+                }));
+            }
+        })
     })
 
     socket.on("ai:status" , (callback) => {

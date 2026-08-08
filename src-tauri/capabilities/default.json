@@ -6,6 +6,7 @@
     "main"
   ],
   "permissions": [
+    "audio-recorder:default",
     "stronghold:default",
     "core:default",
     "opener:default",
@@ -15,6 +16,7 @@
     "fs:allow-appconfig-write-recursive",
     "fs:allow-create",
     "fs:allow-read-text-file",
+    "fs:allow-read-file",
     {
       "identifier": "fs:scope",
       "allow": [

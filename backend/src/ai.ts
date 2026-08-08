@@ -1,19 +1,22 @@
 import {ChatOpenAI} from "@langchain/openai"
 import {MemorySaver} from "@langchain/langgraph";
-import {createAgent} from "langchain";
+import {createAgent, tool} from "langchain";
 import type {ReactAgent} from "langchain";
+import {AiConfig} from "../index";
 
-let agent: ReactAgent | null = null;
+let agent: any | null = null;
 let agentRunning: boolean = false;
+let possibleActions: AiConfig["actions"] = []
 
 const instructions = `
 You are a friendly text only Twitch Stream AI Companion. Only respond in text messages.
-            
+- You MUST trigger the ai_interactions tool at every message AFTER your response to determine what actions you want to do.
+
 # Type of messages:
 ## System
 - Provides either context or twitch messages.
 - You will keep the information of those messages for future reference and behaviors.
-- You will only respond to those messages with OK.
+- Respond with "OK", your response will be ignored.
 
 ## Events
 - Provides information of an event such as a twitch follow, sub, donation, bits, redeem or more.
@@ -29,16 +32,19 @@ const getAiState = () => {
     return agentRunning;
 }
 
-const startAI = async (config: any) => {
+const startAI = async (config: AiConfig) => {
+    possibleActions = config.actions;
+
     const model = new ChatOpenAI({
         model: "gpt-4o",
         temperature: 0,
         apiKey: config.apiKey
     })
+
     agent = createAgent({
         model: model,
-        checkpointer: new MemorySaver()
-    })
+        checkpointer: new MemorySaver(),
+    });
 
     try {
         const response = await agent.invoke(
@@ -49,7 +55,7 @@ const startAI = async (config: any) => {
                         content: instructions
                     },
                     {
-                        role: "user",
+                        role: "system",
                         content: config.message
                     }
                 ]
@@ -61,21 +67,11 @@ const startAI = async (config: any) => {
             }
         )
 
-        const success = response.messages[response.messages.length-1].content == "OK"
-        if (success) {
-            agentRunning = true;
-            console.log("AI Started Successfully")
-            return {
-                success: success,
-                messages: response.messages
-            }
-        } else {
-            agentRunning = false;
-            console.log("Failed Starting AI: AI did not respect system instructions.")
-            return {
-                success: success,
-                messages: "AI did not respect system instructions."
-            }
+        agentRunning = true;
+        console.log("AI Started Successfully")
+        return {
+            success: true,
+            messages: response.messages
         }
     } catch (error) {
         console.log("Failed Starting AI:", error?.toString())
@@ -102,6 +98,18 @@ const messageAi = async (message: string) => {
                     {
                         role: "user",
                         content: message
+                    },
+                    {
+                        role: "system",
+                        content: `
+                            - You must respond with a valid JSON object of the type {"message": string, "actions": string[]}, it must be minified, must not have line breaks.
+                            - The message should be a string that has your response to what the user said.
+                            - The actions array must be composed of action ids like so ["actionid1","actionid2","actionid3"].
+                            - The actions you can do are the following: ${JSON.stringify(possibleActions)}.
+                            - You need to figure out what actions you want to do according to the previous message that you sent and the previous message you received.
+                            - You must only trigger those actions if you want to do it them to the streamer.
+                            - If you don't want to do anything, you can return an empty array.
+                        `
                     }
                 ]
             },
@@ -110,11 +118,14 @@ const messageAi = async (message: string) => {
                     thread_id: "1"
                 }
             }
-        )
+        );
+
+        const json = JSON.parse(response.messages[response.messages.length-1].content as string);
 
         return {
             success: true,
-            message: response.messages[response.messages.length-1].content
+            message: json.message,
+            actions: json.actions
         }
     } catch (error) {
         agentRunning = false;

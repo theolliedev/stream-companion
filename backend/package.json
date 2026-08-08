@@ -8,26 +8,41 @@
     "start": "tsx watch index.ts",
     "dev": "nodemon -x \"npm run start\" index.ts",
     "dev:linux": "nodemon -x \"npm run build:linux\" index.ts",
-    "build": "npm run build:ts && pkg dist/index.js --targets node20-win-x64 --output backend.exe && node rename.js",
-    "build:linux": "npm run build:ts && pkg dist/index.js --targets node20-linux-x64 --output backend && node rename.js",
-    "build:ts": "tsc -p tsconfig.json"
+    "build": "npm run build:ts && pkg dist/index.js -D --targets node20-win-x64 --output backend.exe && node rename.js",
+    "build:linux": "npm run build:ts && pkg dist/index.js --no-bytecode --targets node20-linux-x64 --output backend && node rename.js",
+    "build:ts": "esbuild index.ts --bundle --platform=node --outfile=dist/index.js --external:node:*"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@langchain/core": "^1.1.19",
+    "@langchain/community": "^1.1.20",
+    "@langchain/core": "^1.1.29",
+    "@langchain/ollama": "^1.2.5",
     "@langchain/openai": "^1.2.5",
-    "langchain": "^1.2.18",
+    "assemblyai": "^4.23.1",
+    "langchain": "^1.2.28",
     "nodemon": "^3.1.11",
-    "openai": "^6.18.0",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
     "typescript": "^5.9.3",
     "ws": "^8.19.0",
-    "zod": "^4.3.6"
+    "zod": "^3.25.76"
+  },
+  "pkg": {
+    "assets": [
+      "node_modules/@langchain/community/**/*",
+      "node_modules/@langchain/langgraph/**/*",
+      "node_modules/zod/**/*"
+    ],
+    "scripts": "dist/**/*.js",
+    "ignore": [
+      "node_modules/@langchain/langgraph/**/*.js",
+      "node_modules/@langchain/community/document_loaders/**/*.js"
+    ]
   },
   "devDependencies": {
-    "tsx": "^4.21.0",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.27.3",
+    "tsx": "^4.21.0"
   }
 }

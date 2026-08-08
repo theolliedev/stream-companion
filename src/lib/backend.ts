@@ -3,6 +3,9 @@ import {io, Socket} from "socket.io-client";
 import {invoke} from "@tauri-apps/api/core";
 import {fetchConfig, getRecord, strongholdInit} from "@/lib/config.ts";
 import {info, error} from "@tauri-apps/plugin-log";
+import {readFile} from "@tauri-apps/plugin-fs";
+import {appDataDir, join} from "@tauri-apps/api/path";
+import {startRecording, stopRecording} from "tauri-plugin-audio-recorder-api";
 
 let socket: Socket;
 
@@ -21,6 +24,17 @@ const backendInit = async () => {
                 await info("Backend: Connected");
                 resolve(true);
                 return true;
+            })
+
+            socket.on("stt:start", async () => {
+                await startRecording({
+                    outputPath: await join(await appDataDir(), "stt-recording"),
+                });
+            })
+
+            socket.on("stt:stop", async () => {
+                await stopRecording();
+                await sttAi()
             })
 
             socket.on("connect_error", async (message) => {
@@ -60,10 +74,16 @@ const startAi = async () => {
         try {
             const config = await fetchConfig();
             const apiKey = await getRecord("apiKey");
+            const assemblyKey = await getRecord("assemblyKey");
 
             if (apiKey) {
                 socket.emit("ai:start", {
                     apiKey: apiKey,
+                    assemblyKey: assemblyKey,
+                    actions: config.actions.map((action) => ({
+                        id: action.actionId,
+                        description: action.description
+                    })),
                     message: JSON.stringify({
                         type: "system",
                         context: config.context
@@ -104,7 +124,8 @@ const messageAi = async (message: string) => {
                     return;
                 }
                 reject();
-            })
+            }
+        )
     });
 
     toast.promise(messagePromise, {
@@ -116,4 +137,34 @@ const messageAi = async (message: string) => {
     return messagePromise;
 }
 
-export { backendInit, startAi, messageAi, getAiState }
+const sttAi = async () => {
+    const messagePromise = new Promise(async (resolve, reject) => {
+        try {
+            const audioPath = await join(await appDataDir(), 'stt-recording.wav');
+            const audioFile = await readFile(audioPath);
+
+            socket.emit("ai:stt", audioFile,
+                (res: any) => {
+                    console.log(res)
+                    if (res.success) {
+                        resolve(res.message);
+                        return;
+                    }
+                    reject();
+                }
+            )
+        } catch (message) {
+            reject(message);
+        }
+    });
+
+    toast.promise(messagePromise, {
+        loading: "Sending...",
+        success: "Message Sent!",
+        error: "Error",
+    });
+
+    return messagePromise;
+}
+
+export { backendInit, startAi, messageAi, sttAi, getAiState }

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_shell::process::CommandEvent;
 use tauri_plugin_shell::ShellExt;
-use tauri_plugin_log::{log, Target, TargetKind};
+use tauri_plugin_log::{log};
 
 pub struct AppState {
     pub auth_token: Arc<Mutex<String>>,
@@ -19,6 +19,7 @@ fn get_auth_token(state: tauri::State<'_, AppState>) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_audio_recorder::init())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(tauri_plugin_log::log::LevelFilter::Info)
@@ -64,7 +65,6 @@ pub fn run() {
                         CommandEvent::Stderr(line) => {
                             let text = String::from_utf8_lossy(&line);
                             log::error!("{}", text);
-
                         }
                         CommandEvent::Terminated(payload) => {
                             log::info!("SideCar Terminated: {:?}", payload.code);
